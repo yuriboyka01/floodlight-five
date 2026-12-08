@@ -37,6 +37,7 @@ function Game() {
     events: [],
     controlled: null,
     calledRun: null,
+    shotRecovery: [0, 0],
     level: FF.LEVELS[cfg.level] || FF.LEVELS.club,
     possessingTeam: -1,
     interceptor: null,
@@ -134,6 +135,7 @@ Game.prototype.restart = function () {
   this.rng = new FF.Rng(this.cfg.seed);
   this.world.rng = this.rng;
   this.world.calledRun = null;
+  this.world.shotRecovery = [0, 0];
   this.world.celebrate = null;
   this.world.autoHome = this.cfg.autoplay;
   this.match = FF.Match.create();
@@ -419,6 +421,11 @@ Game.prototype.step = function (dt) {
   var world = this.world, match = this.match, ball = world.ball;
   world.events.length = 0;
   this.simTime += dt;
+  if (world.shotRecovery) {
+    for (var recoveryTeam = 0; recoveryTeam < 2; recoveryTeam++) {
+      world.shotRecovery[recoveryTeam] = Math.max(0, world.shotRecovery[recoveryTeam] - dt);
+    }
+  }
   if (match.state === 'live') {
     this.updateCalledRun(dt);
     Tactics.update(world, dt);
@@ -529,6 +536,8 @@ Game.prototype.processEvents = function () {
       }
       case 'save': {
         this.match.stats[e.player.team].saves++;
+        if (!world.shotRecovery) world.shotRecovery = [0, 0];
+        world.shotRecovery[1 - e.player.team] = 2;
         this.audio.save();
         Effects.ring(this.fx, e.x, e.y, P.lane, 6, 46, 0.42, 3);
         Effects.spark(this.fx, e.x, e.y, '#ffffff', 12, 190, this.rng);

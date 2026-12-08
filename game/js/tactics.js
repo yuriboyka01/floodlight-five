@@ -203,7 +203,7 @@ function throughBall(p, world) {
     var lane = laneOpenness(p.x, p.y, lead.x, lead.y, foes, RUN.laneRadius, FF.BALL.leadSpeed, arc.peak);
     if (lane < 0.52) continue;
     var score = lane * 1.6 + forward / 200 - Math.abs(t.y - centreY) / 400;
-    if (score > bestScore) { bestScore = score; best = { player: t, to: lead, lift: arc.lift, lane: lane }; }
+    if (score > bestScore) { bestScore = score; best = { player: t, to: lead, lift: arc.lift, lane: lane, score: score }; }
   }
   return best;
 }
@@ -218,7 +218,10 @@ function shotChance(p, world) {
   if (angle > Math.PI) angle = 2 * Math.PI - angle;
   if (angle < 0.34) return 0;
   var foes = opponentsOf(world.players, p.team);
-  var lane = laneOpenness(p.x, p.y, goalX, centreY, foes, 34, FF.BALL.shotMax * 0.85);
+  var keeper = foes.find(function (opponent) { return opponent.isGK; });
+  var side = keeper && keeper.y > centreY ? -1 : 1;
+  var aimY = centreY + side * (half - 17);
+  var lane = laneOpenness(p.x, p.y, goalX, aimY, foes, 34, FF.BALL.shotMax * 0.85);
   var close = clamp(1 - d / 340, 0, 1);
   return clamp((close * 0.5 + lane * 0.45 + 0.14) * clamp(angle / 0.8, 0.3, 1) - 0.1, 0, 1);
 }
@@ -238,6 +241,21 @@ function aimShot(p, world, rng) {
   return norm(goalX - p.x, aimY - p.y);
 }
 
+function playThroughBall(p, world, through) {
+  var runner = through.player;
+  runner.runCalled = true;
+  runner.runTarget = { x: through.to.x, y: through.to.y };
+  runner.runTimer = RUN.life;
+  runner.stamina = Math.max(runner.stamina, 34);
+  var leadDir = norm(through.to.x - p.x, through.to.y - p.y);
+  world.events.push({
+    type: 'aiKick', player: p, nx: leadDir.x, ny: leadDir.y,
+    speed: FF.BALL.leadSpeed * clamp(dist(p.x, p.y, through.to.x, through.to.y) / 300, 0.86, 1.24),
+    lift: through.lift, kind: 'lead', target: runner, aim: through.to
+  });
+  return { x: 0, y: 0, sprint: false };
+}
+
 function carrierAI(p, world, dt) {
   var goalX = targetGoalX(p.team);
   var dir = attackDir(p.team);
@@ -252,7 +270,10 @@ function carrierAI(p, world, dt) {
   if (p.aiTimer <= 0) {
     p.aiTimer = 0.14;
     var chance = shotChance(p, world);
-    if (chance > 0.44 && (pressure < 130 || dGoal < 210) && world.rng.chance(chance * world.level.shot + 0.06)) {
+    var through = p.shield <= 0.05 ? throughBall(p, world) : null;
+    if (through && through.score >= 1.55) return playThroughBall(p, world, through);
+    var recovering = world.shotRecovery && world.shotRecovery[p.team] > 0;
+    if (!recovering && chance > 0.44 && (pressure < 130 || dGoal < 210) && world.rng.chance(chance * world.level.shot + 0.06)) {
       var aim = aimShot(p, world, world.rng);
       var power = clamp(0.42 + dGoal / 460, 0.4, 1);
       world.events.push({
@@ -263,23 +284,7 @@ function carrierAI(p, world, dt) {
       });
       return { x: 0, y: 0, sprint: false };
     }
-    if (p.shield <= 0.05 && world.rng.chance(0.34)) {
-      var through = throughBall(p, world);
-      if (through) {
-        var m = through.player;
-        m.runCalled = true;
-        m.runTarget = { x: through.to.x, y: through.to.y };
-        m.runTimer = RUN.life;
-        m.stamina = Math.max(m.stamina, 34);
-        var nt = norm(through.to.x - p.x, through.to.y - p.y);
-        world.events.push({
-          type: 'aiKick', player: p, nx: nt.x, ny: nt.y,
-          speed: FF.BALL.leadSpeed * clamp(dist(p.x, p.y, through.to.x, through.to.y) / 300, 0.86, 1.24),
-          lift: through.lift, kind: 'lead', target: m, aim: through.to
-        });
-        return { x: 0, y: 0, sprint: false };
-      }
-    }
+    if (through && world.rng.chance(0.34)) return playThroughBall(p, world, through);
     if (pressure < 72 && p.shield <= 0.05) {
       var outlet = bestPass(p, world, false);
       if (outlet && outlet.score > 0.2 && world.rng.chance(0.62)) {
@@ -293,7 +298,7 @@ function carrierAI(p, world, dt) {
       }
     }
   }
-  var tx = goalX - dir * 24;
+  var tx = goalX - dir * 110;
   var ty = centreY + (p.y - centreY) * 0.35;
   if (nearestFoe && pressure < 130) {
     var away = norm(p.x - nearestFoe.x, p.y - nearestFoe.y);
@@ -304,6 +309,8 @@ function carrierAI(p, world, dt) {
   var band = clamp(dGoal * 0.5, 58, 190);
   tx = clamp(tx, 30, FIELD.w - 30);
   ty = clamp(ty, centreY - band, centreY + band);
+  var safeX = goalX - dir * 120;
+  tx = dir > 0 ? Math.min(tx, safeX) : Math.max(tx, safeX);
   p.aiX = tx; p.aiY = ty;
   return steerTo(p, tx, ty, pressure > 60 || dGoal > 300);
 }
