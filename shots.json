@@ -1,0 +1,6 @@
+[
+  { "name": "1-called-run.jpg", "query": "?shot=attack&seed=7", "shows": "The signature play: a called run into open space, the lane arrow and the lead-pass marker before the defence closes." },
+  { "name": "2-goal.jpg", "query": "?shot=goal&seed=3", "shows": "A goal landing: ball in the net, crowd flashes and the scoreline popping." },
+  { "name": "3-save.jpg", "query": "?shot=save&seed=5", "shows": "The keeper stretched across his line with a rising shot still in the air." },
+  { "name": "4-fulltime.jpg", "query": "?shot=fulltime&seed=2", "shows": "The final whistle and the match report: verdict, score and the seven match statistics." }
+]

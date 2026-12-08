@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floodlight Five — night-league five-a-side</title>
+<meta name="description" content="Floodlight Five: an offline five-a-side soccer match under floodlights. Call a teammate into space with the mouse and slide the pass through before the lane closes.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+
+<header id="scoreboard">
+<div class="club club--home">
+<svg class="crest" viewBox="0 0 32 32" aria-hidden="true">
+<path d="M16 2 29 7v10c0 7-5.6 11.6-13 13C8.6 28.6 3 24 3 17V7z" fill="#1b1206" stroke="#FFB020" stroke-width="2"/>
+<path d="M16 8v16M9 13h14M9 19h14" stroke="#FFB020" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+<span class="club-text">
+<b class="club-name">LUMEN</b>
+<span class="club-meta"><i id="home-shots">0</i> shots · <i id="home-through">0</i> line-breaks</span>
+</span>
+</div>
+
+<output class="tally" id="score-home" aria-label="Lumen goals">0</output>
+
+<div class="clockbox">
+<div class="clockrow">
+<span class="clock" id="clock">0:00</span>
+<span class="period" id="period">KICK OFF</span>
+</div>
+<div class="clockbar"><i id="clockfill"></i></div>
+<div class="possess">
+<span class="possess-tag">POSSESSION</span>
+<span class="possess-track"><i id="poss-home"></i><i id="poss-away"></i></span>
+<span class="possess-num" id="poss-num">50 / 50</span>
+</div>
+</div>
+
+<output class="tally" id="score-away" aria-label="Noctis goals">0</output>
+
+<div class="club club--away">
+<span class="club-text club-text--right">
+<b class="club-name">NOCTIS</b>
+<span class="club-meta"><i id="away-shots">0</i> shots · <i id="away-saves">0</i> saves</span>
+</span>
+<svg class="crest" viewBox="0 0 32 32" aria-hidden="true">
+<path d="M16 2 29 7v10c0 7-5.6 11.6-13 13C8.6 28.6 3 24 3 17V7z" fill="#1d0512" stroke="#FF3D8B" stroke-width="2"/>
+<path d="M20 8a8 8 0 1 0 0 16 9.6 9.6 0 0 1 0-16z" fill="#FF3D8B"/>
+</svg>
+</div>
+
+<div class="topactions">
+<button type="button" id="btn-sound" class="icon-btn is-on" aria-pressed="true" title="Sound on (M)">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="cross" d="M17 9.5l5 5M22 9.5l-5 5"/></svg>
+<span class="icon-label" id="sound-label">SOUND ON</span>
+</button>
+<button type="button" id="btn-pause" class="icon-btn" title="Pause (P)">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path class="pausebars" d="M8 5h3v14H8zM13 5h3v14h-3z"/><path class="playtri" d="M8 5l11 7-11 7z"/></svg>
+<span class="icon-label" id="pause-label">PAUSE</span>
+</button>
+</div>
+</header>
+
+<main id="stage">
+<canvas id="pitch" aria-label="Floodlight Five match: five-a-side soccer on a floodlit pitch. Move with W A S D, click the pitch to call a teammate into space, Space passes, K shoots."></canvas>
+
+<div id="cuecard" class="cuecard" hidden>
+<span class="cuecard-key">CALLED RUN</span>
+<span class="cuecard-name" id="cue-name">#4 HALDEN</span>
+<span class="cuecard-lane"><i id="cue-lane-fill"></i></span>
+<span class="cuecard-state" id="cue-state">LANE OPEN</span>
+</div>
+
+<div id="banner" class="banner" hidden>
+<div class="banner-card" id="banner-card"></div>
+</div>
+</main>
+
+<footer id="dock">
+<div class="activeplate" id="activeplate">
+<span class="plate-num" id="plate-num">5</span>
+<span class="plate-text">
+<b id="plate-name">MBEKI</b>
+<span id="plate-role">STRIKER · LUMEN</span>
+</span>
+<span class="stamina" title="Stamina — sprinting drains it">
+<i id="stamina-fill"></i>
+</span>
+<span class="charge" id="charge" hidden><i id="charge-fill"></i></span>
+</div>
+
+<div class="legend" id="legend">
+<span class="legend-item"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</span>
+<span class="legend-item"><kbd>Shift</kbd> sprint</span>
+<span class="legend-item"><kbd>Space</kbd> pass</span>
+<span class="legend-item"><kbd>K</kbd> shoot</span>
+<span class="legend-item legend-item--star"><kbd>Click</kbd> call a run</span>
+<span class="legend-item"><kbd>Q</kbd> switch</span>
+<span class="legend-item"><kbd>E</kbd> press</span>
+</div>
+
+<div class="essentials">
+<label class="field">
+<span>LEVEL</span>
+<select id="sel-difficulty">
+<option value="casual">Casual</option>
+<option value="club" selected>Club</option>
+<option value="pro">Pro</option>
+</select>
+</label>
+<label class="field">
+<span>TEMPO</span>
+<select id="sel-tempo">
+<option value="0.75">0.75×</option>
+<option value="1" selected>1×</option>
+<option value="1.35">1.35×</option>
+<option value="1.75">1.75×</option>
+</select>
+</label>
+<button type="button" id="btn-restart" class="solid-btn" title="Restart match (R)">RESTART</button>
+</div>
+</footer>
+
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+
+<script src="js/config.js"></script>
+<script src="js/util.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/input.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/physics.js"></script>
+<script src="js/tactics.js"></script>
+<script src="js/effects.js"></script>
+<script src="js/match.js"></script>
+<script src="js/render.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/director.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
