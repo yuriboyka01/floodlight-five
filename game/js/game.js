@@ -132,28 +132,20 @@ Game.prototype.togglePause = function () {
 };
 
 Game.prototype.restart = function () {
+  var w = this.world, u = this.ui, h = this.hud;
   this.rng = new FF.Rng(this.cfg.seed);
-  this.world.rng = this.rng;
-  this.world.calledRun = null;
-  this.world.shotRecovery = [0, 0];
-  this.world.celebrate = null;
-  this.world.autoHome = this.cfg.autoplay;
+  w.rng = this.rng; w.calledRun = null; w.celebrate = null; w.autoHome = this.cfg.autoplay;
+  w.shotRecovery = [0, 0];
   this.match = FF.Match.create();
-  FF.Match.reset(this.match, this.world, 0);
-  this.world.controlled = FF.Match.strikerOf(this.world, 0);
+  FF.Match.reset(this.match, w, 0);
+  w.controlled = FF.Match.strikerOf(w, 0);
   Effects.clear(this.fx);
-  this.ui.paused = false;
-  this.ui.charging = false;
-  this.ui.charge = 0;
+  u.paused = false; u.charging = false; u.charge = 0;
   this.hideFullTime = false;
-  this.hud.bannerKey = '';
-  this.hud.lastScore = [0, 0];
-  this.hud.scoreHome.textContent = '0';
-  this.hud.scoreAway.textContent = '0';
-  this.simTime = 0;
-  this.acc = 0;
-  this.audio.unlock();
-  this.audio.whistle(false);
+  h.bannerKey = ''; h.lastScore = [0, 0];
+  h.scoreHome.textContent = '0'; h.scoreAway.textContent = '0';
+  this.simTime = 0; this.acc = 0;
+  this.audio.unlock(); this.audio.whistle(false);
 };
 
 // actions
@@ -218,42 +210,30 @@ Game.prototype.callRun = function (wx, wy, drag) {
 Game.prototype.doPass = function () {
   var world = this.world, p = world.controlled, ball = world.ball;
   if (!p || ball.owner !== p) return;
-  var run = world.calledRun;
-  var nx, ny, speed, target, kind, lift, aim;
+  var run = world.calledRun, speed, target, kind, lift, aim;
   if (run && run.runner !== p && run.openness > 0.06) {
-    var lead = run.lead;
-    var n = norm(lead.x - p.x, lead.y - p.y);
-    nx = n.x; ny = n.y;
-    var d = dist(p.x, p.y, lead.x, lead.y);
+    aim = run.lead;
+    var d = dist(p.x, p.y, aim.x, aim.y);
     speed = BALL.leadSpeed * clamp(d / 300, 0.86, 1.24);
     lift = Tactics.leadArc(d).lift;
     target = run.runner;
     kind = 'lead';
-    aim = lead;
   } else {
     var outlet = Tactics.bestPass(p, world, false);
-    if (outlet) {
-      var n2 = norm(outlet.to.x - p.x, outlet.to.y - p.y);
-      nx = n2.x; ny = n2.y;
-      speed = BALL.passSpeed * clamp(dist(p.x, p.y, outlet.to.x, outlet.to.y) / 300, 0.78, 1.28);
-      lift = 10;
-      target = outlet.player;
-      kind = 'pass';
-      aim = outlet.to;
-    } else {
-      nx = Math.cos(p.facing); ny = Math.sin(p.facing);
-      speed = BALL.passSpeed * 0.9;
-      lift = 10;
-      target = null;
-      kind = 'pass';
-      aim = { x: p.x + nx * 220, y: p.y + ny * 220 };
-    }
+    aim = outlet ? outlet.to : { x: p.x + Math.cos(p.facing) * 220, y: p.y + Math.sin(p.facing) * 220 };
+    speed = outlet ? BALL.passSpeed * clamp(dist(p.x, p.y, aim.x, aim.y) / 300, 0.78, 1.28) : BALL.passSpeed * 0.9;
+    lift = 10;
+    target = outlet ? outlet.player : null;
+    kind = 'pass';
   }
-  Physics.kick(ball, p, nx, ny, speed, lift, kind, target, aim);
+  var n = norm(aim.x - p.x, aim.y - p.y);
+  if (n.x === 0 && n.y === 0) { n.x = Math.cos(p.facing); n.y = Math.sin(p.facing); }
+  Physics.kick(ball, p, n.x, n.y, speed, lift, kind, target, aim);
   this.match.stats[0].passes++;
   this.audio.pass();
-  Effects.spark(this.fx, ball.x, ball.y, kind === 'lead' ? P.cue : '#ffffff', 6, 130, this.rng);
-  Effects.ring(this.fx, ball.x, ball.y, kind === 'lead' ? P.cue : '#ffffff', 4, 22, 0.26, 2);
+  var col = kind === 'lead' ? P.cue : '#ffffff';
+  Effects.spark(this.fx, ball.x, ball.y, col, 6, 130, this.rng);
+  Effects.ring(this.fx, ball.x, ball.y, col, 4, 22, 0.26, 2);
   if (kind === 'lead') Effects.kick(this.fx, 1.6, this.ui.reduced);
 };
 
@@ -291,6 +271,7 @@ Game.prototype.doShoot = function () {
   Effects.spark(this.fx, ball.x, ball.y, P.warn, 12, 220, this.rng);
   Effects.grass(this.fx, p.x, p.y, this.rng, 7);
   Effects.ring(this.fx, ball.x, ball.y, '#ffffff', 5, 34, 0.3, 2.6);
+  Effects.crowdFlash(this.fx, this.rng, this.ui.reduced ? 3 : 10, FIELD, 0.2);
   Effects.kick(this.fx, 3 + power * 5, this.ui.reduced);
   Effects.popup(this.fx, p.x, p.y - 26, power > 0.82 ? 'FULL BLOOD' : 'SHOT', P.warn, 15, 0.7);
   this.ui.excitement = Math.max(this.ui.excitement, 0.6);
@@ -362,8 +343,9 @@ Game.prototype.updateCalledRun = function (dt) {
     run.life = Math.max(run.life, 0.9);
     return;
   }
-  var arrived = dist(runner.x, runner.y, run.target.x, run.target.y) < 20;
-  if (arrived) run.life = Math.min(run.life, 0.4);
+  if (dist(runner.x, runner.y, run.target.x, run.target.y) < 20) {
+    run.life = Math.min(run.life, run.openness > 0.5 ? 0.72 : 0.4);
+  }
   if (run.life <= 0 || world.ball.owner === runner) {
     runner.runCalled = false;
     runner.runTarget = null;
@@ -476,17 +458,14 @@ Game.prototype.onGoal = function (team) {
   this.ui.charging = false;
   this.audio.goal();
   this.audio.whistle(false);
-  var col = FF.TEAMS[team].colour;
-  Effects.confetti(this.fx, world.celebrate.x, world.celebrate.y - 60, [col, P.chalk, P.cue, FF.TEAMS[team].deep], this.rng, this.ui.reduced ? 24 : 90);
-  Effects.crowdFlash(this.fx, this.rng, this.ui.reduced ? 10 : 46, { w: FIELD.w, h: FIELD.h });
-  Effects.ring(this.fx, ball.x, ball.y, col, 8, 150, 0.7, 4);
-  Effects.spark(this.fx, ball.x, ball.y, col, 26, 300, this.rng);
-  Effects.popup(this.fx, FIELD.w / 2, centreY - 96, 'GOAL', col, 52, 0.95);
-  Effects.kick(this.fx, 12, this.ui.reduced);
-  this.fx.goalFlash = 1;
+  Effects.onGoal(this.fx, ball.x, ball.y, team, this.rng, this.ui.reduced);
+  for (var i = this.fx.popups.length - 1; i >= 0; i--) {
+    var q = this.fx.popups[i];
+    if (q.text === 'GOAL') { q.life = 0.48; q.max = 0.48; break; }
+  }
   this.ui.excitement = 1;
   this.audio.setExcitement(1);
-  if (scorer) Effects.popup(this.fx, scorer.x, scorer.y - 34, '#' + scorer.number + ' ' + scorer.name, P.chalk, 18, 1.8);
+  if (scorer) Effects.popup(this.fx, scorer.x, clamp(Math.min(scorer.y, ball.y) - 68, 54, FIELD.h - 54), '#' + scorer.number + ' ' + scorer.name, P.chalk, 18, 1.8);
 };
 
 Game.prototype.onOut = function (out) {
@@ -510,92 +489,80 @@ Game.prototype.onFullTime = function () {
 };
 
 Game.prototype.processEvents = function () {
-  var world = this.world, evs = world.events;
+  var world = this.world, evs = world.events, fx = this.fx, ui = this.ui, stats = this.match.stats, ball = world.ball;
   for (var i = 0; i < evs.length; i++) {
     var e = evs[i];
     switch (e.type) {
       case 'aiKick': {
         var p = e.player;
-        if (world.ball.owner !== p) break;
-        Physics.kick(world.ball, p, e.nx, e.ny, e.speed, e.lift, e.kind, e.target, e.aim);
+        if (ball.owner !== p) break;
+        Physics.kick(ball, p, e.nx, e.ny, e.speed, e.lift, e.kind, e.target, e.aim);
         if (e.kind === 'shot') {
-          this.match.stats[p.team].shots++;
+          stats[p.team].shots++;
           var goalX = FF.targetGoalX(p.team);
-          var t = Math.abs(e.nx) > 1e-4 ? (goalX - world.ball.x) / (e.nx * e.speed) : 0;
-          var cy = world.ball.y + e.ny * e.speed * t;
-          if (Math.abs(cy - centreY) < mouthHalf && t > 0) this.match.stats[p.team].onTarget++;
+          var t = Math.abs(e.nx) > 1e-4 ? (goalX - ball.x) / (e.nx * e.speed) : 0;
+          if (Math.abs(ball.y + e.ny * e.speed * t - centreY) < mouthHalf && t > 0) stats[p.team].onTarget++;
           this.audio.shot(e.power || 0.6);
-          Effects.spark(this.fx, world.ball.x, world.ball.y, P.warn, 9, 190, this.rng);
-          Effects.kick(this.fx, 3, this.ui.reduced);
-          this.ui.excitement = Math.max(this.ui.excitement, 0.62);
+          Effects.spark(fx, ball.x, ball.y, P.warn, 9, 190, this.rng);
+          Effects.crowdFlash(fx, this.rng, ui.reduced ? 3 : 10, FIELD, 0.2);
+          Effects.kick(fx, 3, ui.reduced);
+          ui.excitement = Math.max(ui.excitement, 0.62);
         } else {
-          this.match.stats[p.team].passes++;
+          stats[p.team].passes++;
           this.audio.pass();
         }
         break;
       }
       case 'save': {
-        this.match.stats[e.player.team].saves++;
+        stats[e.player.team].saves++;
         if (!world.shotRecovery) world.shotRecovery = [0, 0];
         world.shotRecovery[1 - e.player.team] = 2;
         this.audio.save();
-        Effects.ring(this.fx, e.x, e.y, P.lane, 6, 46, 0.42, 3);
-        Effects.spark(this.fx, e.x, e.y, '#ffffff', 12, 190, this.rng);
-        Effects.popup(this.fx, e.player.x, e.player.y - 32, 'SAVED', P.lane, 20, 1.0);
-        Effects.kick(this.fx, 4, this.ui.reduced);
-        this.ui.excitement = Math.max(this.ui.excitement, 0.7);
+        Effects.onSave(fx, e.x, e.y, e.player, this.rng, ui.reduced);
+        ui.excitement = Math.max(ui.excitement, 0.7);
         break;
       }
       case 'post': {
         this.audio.post();
-        Effects.ring(this.fx, e.x, e.y, '#ffffff', 4, 40, 0.4, 3);
-        Effects.spark(this.fx, e.x, e.y, P.warn, 14, 230, this.rng);
-        Effects.popup(this.fx, e.x, e.y - 26, 'POST', P.warn, 20, 1.0);
-        Effects.kick(this.fx, 7, this.ui.reduced);
-        this.ui.excitement = Math.max(this.ui.excitement, 0.75);
+        Effects.ring(fx, e.x, e.y, '#ffffff', 4, 40, 0.4, 3);
+        Effects.spark(fx, e.x, e.y, P.warn, 14, 230, this.rng);
+        Effects.popup(fx, e.x, e.y - 26, 'POST', P.warn, 20, 1.0);
+        Effects.kick(fx, 7, ui.reduced);
+        ui.excitement = Math.max(ui.excitement, 0.75);
         break;
       }
       case 'tackle': {
-        this.match.stats[e.player.team].tackles++;
+        stats[e.player.team].tackles++;
         this.audio.tackle();
-        Effects.grass(this.fx, e.x, e.y, this.rng, this.ui.reduced ? 3 : 8);
-        Effects.spark(this.fx, e.x, e.y, FF.TEAMS[e.player.team].colour, 6, 140, this.rng);
-        if (e.player.team === 1) Effects.popup(this.fx, e.x, e.y - 26, 'DISPOSSESSED', P.danger, 15, 0.8);
+        Effects.grass(fx, e.x, e.y, this.rng, ui.reduced ? 3 : 8);
+        Effects.spark(fx, e.x, e.y, FF.TEAMS[e.player.team].colour, 6, 140, this.rng);
+        if (e.player.team === 1) Effects.popup(fx, e.x, e.y - 26, 'DISPOSSESSED', P.danger, 15, 0.8);
         break;
       }
       case 'received': {
         var flight = e.flight;
         if (flight && flight.kind === 'lead' && e.player.runCalled) {
-          this.match.stats[e.player.team].throughBalls++;
+          stats[e.player.team].throughBalls++;
           e.player.controlBonus = 1.3;
           this.audio.through();
-          var home = e.player.team === 0;
-          Effects.popup(this.fx, e.player.x, e.player.y - 34, home ? 'LINE BROKEN' : 'NOCTIS BREAK', home ? P.cue : P.away, home ? 22 : 18, 1.1);
-          Effects.ring(this.fx, e.x, e.y, home ? P.cue : P.away, 6, 60, 0.5, 3);
-          Effects.spark(this.fx, e.x, e.y, home ? P.cue : P.away, 16, 210, this.rng);
-          this.ui.excitement = Math.max(this.ui.excitement, home ? 0.8 : 0.6);
+          var home = e.player.team === 0, rCol = home ? P.cue : P.away;
+          Effects.popup(fx, e.player.x, e.player.y - 34, home ? 'LINE BROKEN' : 'NOCTIS BREAK', rCol, home ? 22 : 18, 1.1);
+          Effects.ring(fx, e.x, e.y, rCol, 6, 60, 0.5, 3);
+          Effects.spark(fx, e.x, e.y, rCol, 16, 210, this.rng);
+          ui.excitement = Math.max(ui.excitement, home ? 0.8 : 0.6);
         }
         break;
       }
-      case 'board': {
-        if (e.strength > 0.12) {
-          this.audio.bounce(e.strength);
-          Effects.spark(this.fx, e.x, e.y, P.lane, 3, 90 * e.strength, this.rng);
-        }
+      case 'board':
+        if (e.strength > 0.12) { this.audio.bounce(e.strength); Effects.spark(fx, e.x, e.y, P.lane, 3, 90 * e.strength, this.rng); }
         break;
-      }
-      case 'bounce': {
-        if (e.strength > 0.16) {
-          this.audio.bounce(e.strength * 0.7);
-          Effects.grass(this.fx, e.x, e.y, this.rng, 3);
-        }
+      case 'bounce':
+        if (e.strength > 0.16) { this.audio.bounce(e.strength * 0.7); Effects.grass(fx, e.x, e.y, this.rng, 3); }
         break;
-      }
-      case 'deflection': {
+      case 'deflection':
         this.audio.bounce(0.4);
-        Effects.spark(this.fx, e.x, e.y, '#ffffff', 4, 110, this.rng);
+        Effects.spark(fx, e.x, e.y, '#ffffff', 4, 110, this.rng);
         break;
-      }
       default: break;
     }
   }

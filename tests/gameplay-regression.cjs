@@ -60,7 +60,7 @@ function runMatch(seed, level) {
     time: 0, paused: false, muted: true, charging: false, charge: 0, aim: null,
     tempo: 1, reduced: true, switchTimer: 0, exciteTimer: 0, excitement: 0.1, manualLock: 0,
   };
-  game.fx = {};
+  game.fx = { popups: [] };
   game.audio = new Proxy({}, { get: () => noop });
   game.simTime = 0;
   game.telemetry = [];

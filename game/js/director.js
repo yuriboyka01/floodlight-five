@@ -25,68 +25,59 @@ function releaseKeys(game) {
   game.input.held.ShiftLeft = false;
 }
 
-function clearRun(game) {
-  var run = game.world.calledRun;
-  if (run) { run.runner.runCalled = false; run.runner.runTarget = null; }
-  game.world.calledRun = null;
-}
-
 function homeHasBall(game) {
   var o = game.world.ball.owner;
   return !!o && o.team === 0 && !o.isGK && game.match.state === 'live';
 }
 
+function bestOpenLane(game) {
+  var w = game.world, o = w.ball.owner;
+  if (!o || o.isGK || o.team !== 0 || game.match.state !== 'live' || o.x <= 300 || o.x >= 720 || o.shield > 0.6) return null;
+  var foes = FF.Tactics.opponentsOf(w.players, 0), best = null;
+  var dys = [-150, -100, 100, 150], dxs = [240, 340, 440];
+  for (var i = 0; i < dys.length; i++) {
+    for (var j = 0; j < dxs.length; j++) {
+      var wx = clamp(o.x + dxs[j], 140, FIELD.w - 110);
+      var wy = clamp(centreY + dys[i], 72, FIELD.h - 72);
+      var r = FF.Tactics.pickRunner(w.players, 0, wx, wy, o, w.ball);
+      if (!r || dist(r.x, r.y, w.ball.x, w.ball.y) <= 110) continue;
+      var lead = FF.Tactics.leadPointFor(r, wx, wy, w.ball);
+      var arc = FF.Tactics.leadArc(dist(w.ball.x, w.ball.y, lead.x, lead.y));
+      var arcT = FF.Tactics.leadArc(dist(w.ball.x, w.ball.y, wx, wy));
+      var open = FF.Tactics.laneOpenness(w.ball.x, w.ball.y, lead.x, lead.y, foes, FF.RUN.laneRadius, FF.BALL.leadSpeed, arc.peak);
+      var openT = FF.Tactics.laneOpenness(w.ball.x, w.ball.y, wx, wy, foes, FF.RUN.laneRadius, FF.BALL.leadSpeed, arcT.peak);
+      var fwd = wx - r.x;
+      if (open > 0.78 && openT > 0.78 && fwd > 25) {
+        var sc = open + openT + clamp(fwd, 0, 240) / 300;
+        if (!best || sc > best.sc) best = { wx: wx, wy: wy, sc: sc };
+      }
+    }
+  }
+  return best;
+}
+
 // Cover: a live attack with a teammate called into the channel and the lane still open.
 function scenarioAttack(game) {
-  var w = game.world;
+  var w = game.world, best = null, guard = 0;
   w.autoHome = true;
   play(game, 54);
-  var guard = 0;
-  while (guard++ < 2600 && !game.match.ended) {
+  while (guard++ < 3600 && !game.match.ended) {
     play(game, 1 / 30);
-    if (homeHasBall(game) && w.ball.owner.x > 300 && w.ball.owner.x < 760) break;
+    best = bestOpenLane(game);
+    if (best) break;
   }
-  if (!homeHasBall(game)) {
+  if (!best && !homeHasBall(game)) {
     w.autoHome = true;
     play(game, 20);
     return finish(game, 'attack');
   }
   w.autoHome = false;
   w.controlled = w.ball.owner;
-  var goUp = w.controlled.y > centreY;
-  game.input.held.right = true;
-  if (goUp) game.input.held.up = true; else game.input.held.down = true;
-  // Wait for a genuinely open lane, exactly as a player would.
-  var found = false;
-  for (var attempt = 0; attempt < 14 && !found && homeHasBall(game); attempt++) {
-    var carrier = w.ball.owner;
-    var lanes = [
-      { x: carrier.x + 250, y: goUp ? 128 : FIELD.h - 128 },
-      { x: carrier.x + 300, y: goUp ? 196 : FIELD.h - 196 },
-      { x: carrier.x + 200, y: centreY + (goUp ? -150 : 150) },
-      { x: carrier.x + 340, y: centreY + (goUp ? -60 : 60) },
-      { x: carrier.x + 180, y: goUp ? 96 : FIELD.h - 96 },
-      { x: carrier.x + 280, y: centreY }
-    ];
-    for (var i = 0; i < lanes.length && !found; i++) {
-      if (!homeHasBall(game)) break;
-      var wx = clamp(lanes[i].x, 120, FIELD.w - 70);
-      var wy = clamp(lanes[i].y, 46, FIELD.h - 46);
-      clearRun(game);
-      game.act('callRun', { wx: wx, wy: wy });
-      play(game, 0.1);
-      var run = w.calledRun;
-      if (run && run.openness > 0.76 && dist(run.runner.x, run.runner.y, w.ball.x, w.ball.y) > 110) found = true;
-    }
-    if (!found) play(game, 0.22);
-  }
-  if (!found) {
-    clearRun(game);
-    if (homeHasBall(game)) {
-      game.act('callRun', { wx: clamp(w.ball.x + 230, 120, FIELD.w - 70), wy: 150 });
-      play(game, 0.22);
-    }
-  }
+  game.input.held.right = w.controlled.x < FIELD.w - 220;
+  var wx = best ? best.wx : clamp(w.ball.x + 260, 140, FIELD.w - 110);
+  var wy = best ? best.wy : 160;
+  game.act('callRun', { wx: wx, wy: wy });
+  play(game, 0.28);
   releaseKeys(game);
   finish(game, 'attack');
 }
@@ -101,7 +92,7 @@ function scenarioGoal(game) {
     if (game.match.state === 'goal') break;
   }
   if (game.match.state === 'goal') {
-    var want = MATCH.goalWait - 1.25;
+    var want = MATCH.goalWait - 0.90;
     var g2 = 0;
     while (game.match.timer > want && g2++ < 600) play(game, 1 / 60);
   }
@@ -126,8 +117,8 @@ function scenarioSave(game) {
       var inbound = (goalX - ball.x) * ball.vx > 0;
       var clean = true;
       for (var q = 0; q < game.fx.popups.length; q++) if (game.fx.popups[q].text === 'POST') clean = false;
-      if (clean && inbound && keeper.diveTimer > 0.10 && keeper.diveTimer < 0.40 && closing &&
-          d > 26 && d < 104 && ball.z > 4 && ball.z < 52 && Math.abs(ball.x - goalX) > 20 &&
+      if (clean && inbound && keeper.diveTimer > 0.08 && keeper.diveTimer < 0.40 && closing &&
+          d > 34 && d < 104 && ball.z > 4 && ball.z < 52 && ball.vz > 60 && Math.abs(ball.x - goalX) > 20 &&
           Math.abs(ball.y - centreY) < FIELD.goalMouth / 2 - 4) {
         caught = true;
         break;

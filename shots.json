@@ -1,6 +1,6 @@
 [
-  { "name": "1-called-run.jpg", "query": "?shot=attack&seed=7", "shows": "The signature play: a called run into open space, the lane arrow and the lead-pass marker before the defence closes." },
-  { "name": "2-goal.jpg", "query": "?shot=goal&seed=3", "shows": "A goal landing: ball in the net, crowd flashes and the scoreline popping." },
-  { "name": "3-save.jpg", "query": "?shot=save&seed=5", "shows": "The keeper stretched across his line with a rising shot still in the air." },
-  { "name": "4-fulltime.jpg", "query": "?shot=fulltime&seed=2", "shows": "The final whistle and the match report: verdict, score and the seven match statistics." }
+  { "name": "1-called-run.jpg", "query": "?seed=7&level=club&tempo=1.75", "shows": "A player calls a run with the mouse. The lane opens and the lead marker is visible." },
+  { "name": "2-goal.jpg", "query": "?seed=7&level=club&tempo=1.75&autoplay=1", "shows": "Lumen scores the first goal of the match." },
+  { "name": "3-save.jpg", "query": "?seed=7&level=club&tempo=1.75&autoplay=1", "shows": "The Noctis keeper saves a shot before the first goal." },
+  { "name": "4-fulltime.jpg", "query": "?seed=7&level=club&tempo=1.75&autoplay=1", "shows": "Full time at 2:00 with Lumen winning 3–2 and the match statistics displayed." }
 ]
